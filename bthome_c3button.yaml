@@ -165,9 +165,11 @@ script:
                            !id(btn_3).state && !id(btn_4).state && !id(btn_5).state;
                 timeout: 5s
             - lambda: |-
-                bthome_btn::end();
+                bthome_c3btn::end();   // unsure why these changes were needed but it would not compile on ESPHome 2026.12.3
                 
-                // Configure wake pins (0-5)
+                const uint64_t wake_mask_pins = 0x3FULL; // GPIO0-GPIO5
+                
+                // Configure wake pins (0-5) with pull-ups for active-low buttons
                 for (int p = 0; p <= 5; p++) {
                   gpio_num_t pin = (gpio_num_t) p;
                   gpio_pullup_en(pin);
@@ -176,7 +178,7 @@ script:
                   gpio_sleep_set_pull_mode(pin, GPIO_PULLUP_ONLY);
                 }
                 
-                // Isolate all unused pins 
+                // Isolate unused pins
                 const int unused_pins[] = {6, 7, 9, 10, 18, 19, 20, 21};
                 for (int i = 0; i < 8; i++) {
                   gpio_num_t pin = (gpio_num_t) unused_pins[i];
@@ -184,8 +186,12 @@ script:
                   gpio_sleep_set_direction(pin, GPIO_MODE_DISABLE);
                   gpio_sleep_set_pull_mode(pin, GPIO_FLOATING);
                 }
-
-                gpio_deep_sleep_hold_en();
-                esp_deep_sleep_enable_gpio_wakeup(0x3F, ESP_GPIO_WAKEUP_GPIO_LOW);
+                
+                // ESP-IDF 6.x deep-sleep GPIO wakeup (active-low)
+                esp_err_t err = esp_sleep_enable_gpio_wakeup_on_hp_periph_powerdown(
+                    wake_mask_pins, ESP_GPIO_WAKEUP_GPIO_LOW);
+                if (err != ESP_OK) {
+                  ESP_LOGW("wake", "HP GPIO wakeup failed: %s", esp_err_to_name(err));
+                }
             - switch.turn_off: led_gpio
             - deep_sleep.enter: sleep_control
